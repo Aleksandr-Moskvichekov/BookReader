@@ -2,4 +2,5 @@
   <Project Path="BookReader.AppHost/BookReader.AppHost.csproj" />
   <Project Path="BookReader.ServiceDefaults/BookReader.ServiceDefaults.csproj" />
   <Project Path="BookReader/BookReader.csproj" />
+  <Project Path="TestBookReader/TestBookReader.csproj" Id="0780d654-6b5b-4e71-a63b-129825cebd16" />
 </Solution>
