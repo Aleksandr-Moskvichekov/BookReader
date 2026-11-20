@@ -86,51 +86,48 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 
 builder.Services.AddApiDocumentation();
 
-builder.AddNpgsqlDbContext<ApplicationDbContext>("bookdb");
+if (builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddDbContext<ApplicationDbContext>(options =>
+        options.UseNpgsql(builder.Configuration.GetConnectionString("bookdb")));
+else
+    builder.AddNpgsqlDbContext<ApplicationDbContext>("bookdb");
 
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    var connStrBooks = builder.Configuration.GetConnectionString("rustfs")
+        ?? throw new InvalidOperationException("Не найдена connection string rustfs-books");
+    var partsBooks = connStrBooks.Split(';', StringSplitOptions.RemoveEmptyEntries)
+        .Select(p => p.Split('=', 2))
+        .ToDictionary(x => x[0].Trim(), x => x.Length > 1 ? x[1].Trim() : "");
+    var endpointUriBooks = new Uri(partsBooks["Endpoint"]);
+    var s3Client = S3ClientFactory.ForRustFS(
+        host: endpointUriBooks.Host,
+        accessKey: partsBooks["AccessKey"],
+        secretKey: partsBooks["SecretKey"],
+        port: endpointUriBooks.Port,
+        useSSL: endpointUriBooks.Scheme == Uri.UriSchemeHttps);
 
-var connStrBooks = builder.Configuration.GetConnectionString("rustfs")
-    ?? throw new InvalidOperationException("Не найдена connection string rustfs-books");
+    if (!await s3Client.BucketExistsAsync("image"))
+        await s3Client.CreateBucketAsync("image");
 
+    builder.Services.AddSingleton<IFileStorageService, S3FileStorageService>();
+    builder.Services.AddSingleton<IS3Client>(s3Client);
+}
 
-
-var partsBooks = connStrBooks.Split(';', StringSplitOptions.RemoveEmptyEntries)
-    .Select(p => p.Split('=', 2))
-    .ToDictionary(x => x[0].Trim(), x => x.Length > 1 ? x[1].Trim() : "");
-
-
-
-var endpointUriBooks = new Uri(partsBooks["Endpoint"]);
-var accessKeyBooks = partsBooks["AccessKey"];
-var secretKeyBooks = partsBooks["SecretKey"];
-
-
-
-var s3Client = S3ClientFactory.ForRustFS(
-    host: endpointUriBooks.Host,
-    accessKey: accessKeyBooks,
-    secretKey: secretKeyBooks,
-    port: endpointUriBooks.Port,
-    useSSL: endpointUriBooks.Scheme == Uri.UriSchemeHttps);
-
-if (!await s3Client.BucketExistsAsync("image"))
-    await s3Client.CreateBucketAsync("image");
-
-builder.Services.AddSingleton<IFileStorageService, S3FileStorageService>();
-
-
-builder.Services.AddSingleton<IS3Client>(s3Client);
 var app = builder.Build();
 
-try
+if (!app.Environment.IsEnvironment("Testing"))
 {
-    using var scope = app.Services.CreateScope();
-    var storage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
-    await storage.EnsureBucketAsync();
-}
-catch (Exception ex)
-{
-    app.Logger.LogWarning(ex, "S3 storage недоступно при старте — файлы временно не работают");
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+        await storage.EnsureBucketAsync();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "S3 storage недоступно при старте — файлы временно не работают");
+    }
 }
 
 app.MapDefaultEndpoints();
@@ -148,8 +145,9 @@ if (app.Environment.IsDevelopment())
     await db.Database.MigrateAsync();
 }
 
-using (var scope = app.Services.CreateScope())
+if (!app.Environment.IsEnvironment("Testing"))
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await InitialGenreSeeder.SeedAsync(db, app.Logger);
     await InitialAdminSeeder.SeedAsync(db, app.Configuration, app.Logger);
@@ -165,3 +163,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;
