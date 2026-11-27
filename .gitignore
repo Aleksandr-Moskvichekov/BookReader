@@ -367,3 +367,4 @@ BookReader/appsettings.Admin.json
 /coverage-report
 /coverage-report-baseline-app
 /coverage-report-baseline-full
+/.sonarqube/conf
