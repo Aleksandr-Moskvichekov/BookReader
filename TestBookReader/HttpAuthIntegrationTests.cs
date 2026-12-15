@@ -53,6 +53,31 @@ public class HttpAuthIntegrationTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task Login_EnforcesFiveAttemptsPerMinutePerIp()
+    {
+        await using var scope = await HttpTestScope.CreateAsync(postgres.ConnectionString);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var response = await scope.Client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+            {
+                Email = "missing-user@example.com",
+                Password = "incorrect-password"
+            });
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        var limitedResponse = await scope.Client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Email = "missing-user@example.com",
+            Password = "incorrect-password"
+        });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
+    }
+
+    [Fact]
     public async Task JwtPipeline_RejectsMissingInvalidBannedAndRevokedUsers()
     {
         await using var scope = await HttpTestScope.CreateAsync(postgres.ConnectionString);

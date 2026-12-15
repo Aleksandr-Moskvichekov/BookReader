@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using BookReader.Recuests.Auth;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace BookReader.Controllers
 {
@@ -33,8 +34,9 @@ namespace BookReader.Controllers
         }
 
         /// <summary>Выполняет вход по email и паролю.</summary>
-        /// <remarks>При успешной проверке возвращает JWT access token и refresh token.</remarks>
+        /// <remarks>При успешной проверке возвращает JWT access token и refresh token. Не более 5 попыток в минуту с одного IP.</remarks>
         [HttpPost("login")]
+        [EnableRateLimiting("login")]
         [Authorize(Policy = "Guest")]
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
         {

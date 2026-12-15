@@ -8,6 +8,7 @@ internal sealed class FakeFileStorageService : IFileStorageService
     public List<UploadedObject> UploadedObjects { get; } = [];
     public Exception? UploadException { get; set; }
     public Exception? DeleteException { get; set; }
+    public Dictionary<string, Exception> DeleteExceptions { get; } = new(StringComparer.Ordinal);
     public Exception? PresignedUrlException { get; set; }
     public Exception? DownloadException { get; set; }
     public string PresignedUrl { get; set; } = "https://storage.example/file";
@@ -45,6 +46,8 @@ internal sealed class FakeFileStorageService : IFileStorageService
     public Task DeleteAsync(string key)
     {
         DeletedKeys.Add(key);
+        if (DeleteExceptions.TryGetValue(key, out var deleteException))
+            return Task.FromException(deleteException);
         return DeleteException is null ? Task.CompletedTask : Task.FromException(DeleteException);
     }
 

@@ -295,6 +295,34 @@ public class BooksControllerTests
     }
 
     [Fact]
+    public async Task DeleteBook_WhenSecondStorageDeleteFails_ReconcilesDeletedDatabaseReferences()
+    {
+        await using var db = ControllerTestSupport.CreateDbContext();
+        var owner = ControllerTestSupport.CreateUser("owner@example.com", UserRole.Author);
+        db.Users.Add(owner);
+        await db.SaveChangesAsync();
+        var book = ControllerTestSupport.CreateBook(owner, "Book");
+        book.Files.Add(new BookFile { Book = book, Format = BookFormat.Pdf, StorageKey = "deleted-file" });
+        book.Files.Add(new BookFile { Book = book, Format = BookFormat.Epub, StorageKey = "failed-file" });
+        db.Books.Add(book);
+        await db.SaveChangesAsync();
+        var storage = new FakeFileStorageService();
+        storage.DeleteExceptions["failed-file"] = new IOException("storage unavailable");
+        var controller = CreateController(db, storage);
+        ControllerTestSupport.SetUser(controller, owner.Id);
+
+        var result = await controller.DeleteBook(book.Id, CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(502, problem.StatusCode);
+        var preserved = await db.Books.Include(item => item.Files).SingleAsync();
+        Assert.Single(preserved.Files);
+        Assert.Equal("failed-file", Assert.Single(preserved.Files).StorageKey);
+        Assert.Contains("deleted-file", storage.DeletedKeys);
+        Assert.Contains("failed-file", storage.DeletedKeys);
+    }
+
+    [Fact]
     public async Task DeleteBook_DeletesDistinctStorageKeysAndBook()
     {
         await using var db = ControllerTestSupport.CreateDbContext();

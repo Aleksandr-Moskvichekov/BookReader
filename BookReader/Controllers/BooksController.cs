@@ -242,13 +242,40 @@ public class BooksController : ControllerBase
         if (!string.IsNullOrWhiteSpace(book.CoverKey))
             storageKeys.Add(book.CoverKey);
 
+        var deletedKeys = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             foreach (var key in storageKeys.Distinct())
+            {
                 await _storage.DeleteAsync(key);
+                deletedKeys.Add(key);
+            }
         }
         catch (Exception exception)
         {
+            if (deletedKeys.Count > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(book.CoverKey)
+                    && deletedKeys.Contains(book.CoverKey))
+                    book.CoverKey = null;
+
+                var deletedFiles = book.Files
+                    .Where(file => deletedKeys.Contains(file.StorageKey))
+                    .ToList();
+                foreach (var file in deletedFiles)
+                    _db.BookFiles.Remove(file);
+
+                try
+                {
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
+                catch (Exception reconciliationException)
+                {
+                    _logger.LogError(reconciliationException,
+                        "Не удалось сохранить состояние книги {BookId} после частичного удаления файлов из S3", id);
+                }
+            }
+
             _logger.LogError(exception, "Не удалось удалить файлы книги {BookId} из S3", id);
             return Problem(title: "Не удалось удалить файлы книги", statusCode: StatusCodes.Status502BadGateway);
         }
