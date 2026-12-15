@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+	  <DataCollectors>
+		<DataCollector friendlyName="XPlat Code Coverage">
+		  <Configuration>
+			<Format>cobertura</Format>
+			<ExcludeByFile>**/Migrations/**/*.cs,**/Program.cs,**/Data/ApplicationDbContextFactory.cs,**/Extentions/SwaggerExtensions.cs,**/Recuests/Class.cs,**/*.Designer.cs,**/obj/**/*.cs,**/bin/**/*.cs</ExcludeByFile>
+		  </Configuration>
+		</DataCollector>
+	  </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
