@@ -94,9 +94,11 @@ public class RequestValidationTests
     }
 
     [Fact]
-    public void CreateCommentRequest_RequiresText()
+    public void CreateCommentRequest_RequiresTextAndLimitsLength()
     {
         Assert.Single(Validate(new CreateCommentRequest { Text = "" }));
+        Assert.Single(Validate(new CreateCommentRequest { Text = new string('a', 10001) }));
+        Assert.Empty(Validate(new CreateCommentRequest { Text = new string('a', 10000) }));
     }
 
     [Fact]
