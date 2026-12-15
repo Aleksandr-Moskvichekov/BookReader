@@ -11,6 +11,24 @@ namespace TestBookReader;
 public class RequestValidationTests
 {
     [Fact]
+    public void RegisterRequest_LimitsDisplayNameTo128Characters()
+    {
+        Assert.Single(Validate(new RegisterRequest
+        {
+            Email = "reader@example.com",
+            Password = "password123",
+            DisplayName = new string('a', 129)
+        }));
+
+        Assert.Empty(Validate(new RegisterRequest
+        {
+            Email = "reader@example.com",
+            Password = "password123",
+            DisplayName = new string('a', 128)
+        }));
+    }
+
+    [Fact]
     public void RegisterRequest_RejectsInvalidEmailAndShortPassword()
     {
         var errors = Validate(new RegisterRequest
@@ -99,7 +117,8 @@ public class RequestValidationTests
     public void UpdateProfileRequest_RequiresNameAndLimitsLength()
     {
         Assert.Single(Validate(new UpdateProfileRequest { DisplayName = "" }));
-        Assert.Single(Validate(new UpdateProfileRequest { DisplayName = new string('a', 101) }));
+        Assert.Single(Validate(new UpdateProfileRequest { DisplayName = new string('a', 129) }));
+        Assert.Empty(Validate(new UpdateProfileRequest { DisplayName = new string('a', 128) }));
     }
 
     [Fact]

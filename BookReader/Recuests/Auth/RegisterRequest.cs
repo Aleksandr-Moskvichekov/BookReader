@@ -11,6 +11,7 @@ namespace BookReader.Recuests.Auth
         public string Password { get; set; } = string.Empty;
 
         [Required]
+        [StringLength(128, ErrorMessage = "Имя не должно превышать 128 символов.")]
         public string DisplayName { get; set; } = string.Empty;
     }
 }
