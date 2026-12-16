@@ -97,9 +97,15 @@ public class BooksController : ControllerBase
 
         books = normalizedSort switch
         {
-            "title" => descending ? books.OrderByDescending(book => book.Title) : books.OrderBy(book => book.Title),
-            "year" => descending ? books.OrderByDescending(book => book.PublishYear) : books.OrderBy(book => book.PublishYear),
-            "createdat" => descending ? books.OrderByDescending(book => book.CreatedAt) : books.OrderBy(book => book.CreatedAt),
+            "title" => descending
+                ? books.OrderByDescending(book => book.Title).ThenBy(book => book.Id)
+                : books.OrderBy(book => book.Title).ThenBy(book => book.Id),
+            "year" => descending
+                ? books.OrderByDescending(book => book.PublishYear).ThenBy(book => book.Id)
+                : books.OrderBy(book => book.PublishYear).ThenBy(book => book.Id),
+            "createdat" => descending
+                ? books.OrderByDescending(book => book.CreatedAt).ThenBy(book => book.Id)
+                : books.OrderBy(book => book.CreatedAt).ThenBy(book => book.Id),
             _ => books
         };
 

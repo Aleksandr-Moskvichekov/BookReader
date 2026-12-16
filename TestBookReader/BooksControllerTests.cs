@@ -97,6 +97,32 @@ public class BooksControllerTests
     }
 
     [Fact]
+    public async Task GetCatalog_UsesIdAsStableTieBreakerAcrossPages()
+    {
+        await using var db = ControllerTestSupport.CreateDbContext();
+        var author = ControllerTestSupport.CreateUser("author@example.com", UserRole.Author);
+        db.Users.Add(author);
+        await db.SaveChangesAsync();
+        db.Books.AddRange(
+            ControllerTestSupport.CreateBook(author, "Third", publishYear: 2020),
+            ControllerTestSupport.CreateBook(author, "First", publishYear: 2020),
+            ControllerTestSupport.CreateBook(author, "Second", publishYear: 2020));
+        await db.SaveChangesAsync();
+        var expectedIds = await db.Books.OrderBy(book => book.Id).Select(book => book.Id).ToListAsync();
+        var controller = CreateController(db);
+
+        var pageIds = new List<int>();
+        for (var page = 1; page <= expectedIds.Count; page++)
+        {
+            var response = GetCatalogResponse(await controller.GetCatalog(
+                null, null, null, null, null, "year", "asc", page, 1));
+            pageIds.AddRange(response.Items.Select(book => book.Id));
+        }
+
+        Assert.Equal(expectedIds, pageIds);
+    }
+
+    [Fact]
     public async Task CreateBook_RejectsBlankTitle()
     {
         await using var db = ControllerTestSupport.CreateDbContext();
