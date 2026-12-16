@@ -361,3 +361,17 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local bootstrap administrator credentials
+BookReader/appsettings.Admin.json
+/coverage-report
+/coverage-report-baseline-app
+/coverage-report-baseline-full
+# SonarQube analysis artifacts
+/.sonarqube/
+/.scannerwork/
+
+# Test coverage report
+/TestBookReader/CoverageReport/
+/.github/agents
+/BookReader/.sonarqube/conf
