@@ -137,18 +137,14 @@ public class BooksController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<BookDetailsResponse>> GetBook(int id, CancellationToken cancellationToken)
     {
-        var viewUpdateCount = await _db.Books
-            .Where(book => book.Id == id)
-            .ExecuteUpdateAsync(update => update.SetProperty(book => book.ViewsCount, book => book.ViewsCount + 1), cancellationToken);
-        if (viewUpdateCount == 0)
-            return NotFound();
-
         var book = await _db.Books.AsNoTracking()
             .Include(item => item.Author)
             .Include(item => item.Genres)
             .Include(item => item.Files)
             .Include(item => item.Ratings)
-            .SingleAsync(item => item.Id == id, cancellationToken);
+            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (book is null)
+            return NotFound();
 
         string? coverUrl = null;
         if (!string.IsNullOrWhiteSpace(book.CoverKey))
@@ -156,7 +152,21 @@ public class BooksController : ControllerBase
 
         var viewerId = GetCurrentUserId();
         if (viewerId.HasValue)
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
             await RecordBookAccessAsync(viewerId.Value, id, cancellationToken);
+            var viewUpdateCount = await IncrementBookViewsAsync(id, cancellationToken);
+            if (viewUpdateCount == 0)
+                return NotFound();
+            book.ViewsCount = await GetBookViewsCountAsync(id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            if (await IncrementBookViewsAsync(id, cancellationToken) == 0)
+                return NotFound();
+            book.ViewsCount = await GetBookViewsCountAsync(id, cancellationToken);
+        }
 
         return Ok(new BookDetailsResponse
         {
@@ -597,6 +607,19 @@ public class BooksController : ControllerBase
         var contentStream = new MemoryStream(content, writable: false);
         return File(contentStream, contentType, enableRangeProcessing: true);
     }
+
+    private Task<int> IncrementBookViewsAsync(int bookId, CancellationToken cancellationToken) =>
+        _db.Books
+            .Where(book => book.Id == bookId)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(book => book.ViewsCount, book => book.ViewsCount + 1),
+                cancellationToken);
+
+    private Task<int> GetBookViewsCountAsync(int bookId, CancellationToken cancellationToken) =>
+        _db.Books.AsNoTracking()
+            .Where(book => book.Id == bookId)
+            .Select(book => book.ViewsCount)
+            .SingleAsync(cancellationToken);
 
     private async Task RecordBookAccessAsync(int userId, int bookId, CancellationToken cancellationToken)
     {

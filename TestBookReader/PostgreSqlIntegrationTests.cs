@@ -204,6 +204,47 @@ public class PostgreSqlIntegrationTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task BooksController_GetBookDoesNotCountViewWhenCoverUrlCreationFails()
+    {
+        await using var scope = await fixture.CreateDbScopeAsync();
+        var db = scope.Db;
+        var author = CreateUser("author@example.com", "Author", UserRole.Author);
+        db.Users.Add(author);
+        await db.SaveChangesAsync();
+        var book = ControllerTestSupport.CreateBook(author, "Book");
+        book.CoverKey = "covers/book.jpg";
+        db.Books.Add(book);
+        await db.SaveChangesAsync();
+        var storage = new FakeFileStorageService { PresignedUrlException = new InvalidOperationException("signing failed") };
+        var controller = new BooksController(db, storage, NullLogger<BooksController>.Instance);
+        ControllerTestSupport.SetUser(controller);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.GetBook(book.Id, CancellationToken.None));
+
+        Assert.Equal(0, await db.Books.Where(item => item.Id == book.Id).Select(item => item.ViewsCount).SingleAsync());
+    }
+
+    [Fact]
+    public async Task BooksController_GetBookRollsBackViewCountWhenHistorySaveFails()
+    {
+        await using var scope = await fixture.CreateDbScopeAsync();
+        var db = scope.Db;
+        var author = CreateUser("author@example.com", "Author", UserRole.Author);
+        db.Users.Add(author);
+        await db.SaveChangesAsync();
+        var book = ControllerTestSupport.CreateBook(author, "Book");
+        db.Books.Add(book);
+        await db.SaveChangesAsync();
+        var controller = new BooksController(db, new FakeFileStorageService(), NullLogger<BooksController>.Instance);
+        ControllerTestSupport.SetUser(controller, userId: int.MaxValue);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => controller.GetBook(book.Id, CancellationToken.None));
+
+        Assert.Equal(0, await db.Books.Where(item => item.Id == book.Id).Select(item => item.ViewsCount).SingleAsync());
+        Assert.Empty(await db.UserBookHistories.ToListAsync());
+    }
+
+    [Fact]
     public async Task BooksController_GetBookReturnsNotFoundWhenMissing()
     {
         await using var scope = await fixture.CreateDbScopeAsync();
