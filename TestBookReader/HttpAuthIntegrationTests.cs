@@ -123,11 +123,55 @@ public class HttpAuthIntegrationTests(PostgreSqlFixture postgres)
     }
 
     [Fact]
+    public async Task UploadBookFile_AcceptsExactly50MiBAndRejectsOneByteMore()
+    {
+        await using var scope = await HttpTestScope.CreateAsync(postgres.ConnectionString);
+        var author = ControllerTestSupport.CreateUser("http-author@example.com", UserRole.Author);
+        scope.Db.Users.Add(author);
+        await scope.Db.SaveChangesAsync();
+        var book = ControllerTestSupport.CreateBook(author, "Boundary upload book");
+        scope.Db.Books.Add(book);
+        await scope.Db.SaveChangesAsync();
+        scope.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", CreateToken(author.Id, author.TokenVersion, nameof(UserRole.Author)));
+
+        const int maxFileSize = 50 * 1024 * 1024;
+        using (var exactLimitContent = CreatePdfMultipartContent(maxFileSize))
+        {
+            var exactLimitResponse = await scope.Client.PostAsync(
+                $"/api/books/{book.Id}/files", exactLimitContent);
+            Assert.Equal(HttpStatusCode.Created, exactLimitResponse.StatusCode);
+        }
+
+        using (var oversizedContent = CreatePdfMultipartContent(maxFileSize + 1))
+        {
+            var oversizedResponse = await scope.Client.PostAsync(
+                $"/api/books/{book.Id}/files", oversizedContent);
+            Assert.True(
+                oversizedResponse.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge,
+                $"Expected 400 or 413 for a file over the limit, got {(int)oversizedResponse.StatusCode}.");
+        }
+
+        Assert.Equal(1, await scope.Db.BookFiles.CountAsync());
+    }
+
+    [Fact]
     public async Task Authorization_RejectsAdminRouteWithoutToken()
     {
         await using var scope = await HttpTestScope.CreateAsync(postgres.ConnectionString);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await scope.Client.GetAsync("/api/admin/users")).StatusCode);
+    }
+
+    private static MultipartFormDataContent CreatePdfMultipartContent(int size)
+    {
+        var fileContent = new byte[size];
+        "%PDF-"u8.CopyTo(fileContent);
+        var multipartContent = new MultipartFormDataContent();
+        var filePart = new ByteArrayContent(fileContent);
+        filePart.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        multipartContent.Add(filePart, "file", "boundary.pdf");
+        return multipartContent;
     }
 
     private static string CreateToken(int userId, int tokenVersion, string role)

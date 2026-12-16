@@ -446,7 +446,7 @@ public class BooksController : ControllerBase
     [HttpPost("{id:int}/files")]
     [Authorize(Policy = "Author")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxBookFileSize)]
+    [RequestSizeLimit(MaxBookFileSize + 64L * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxBookFileSize)]
     public async Task<IActionResult> UploadBookFile(int id, IFormFile? file, CancellationToken cancellationToken)
     {
