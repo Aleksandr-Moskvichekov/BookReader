@@ -34,11 +34,26 @@ public class RequestValidationTests
         var errors = Validate(new RegisterRequest
         {
             Email = "not-an-email",
-            Password = "123",
+            Password = "1234567",
             DisplayName = "Reader"
         });
 
         Assert.Equal(2, errors.Count);
+    }
+
+    [Theory]
+    [InlineData("1234567", false)]
+    [InlineData("12345678", true)]
+    public void RegisterRequest_EnforcesEightCharacterMinimum(string password, bool isValid)
+    {
+        var request = new RegisterRequest
+        {
+            Email = "reader@example.com",
+            Password = password,
+            DisplayName = "Reader"
+        };
+
+        Assert.Equal(isValid, Validate(request).Count == 0);
     }
 
     [Fact]
@@ -112,7 +127,8 @@ public class RequestValidationTests
     public void ChangePasswordRequest_RequiresBothPasswordsAndMinimumNewPasswordLength()
     {
         Assert.Equal(2, Validate(new ChangePasswordRequest { CurrentPassword = "", NewPassword = "" }).Count);
-        Assert.Single(Validate(new ChangePasswordRequest { CurrentPassword = "old", NewPassword = "12345" }));
+        Assert.Single(Validate(new ChangePasswordRequest { CurrentPassword = "old", NewPassword = "1234567" }));
+        Assert.Empty(Validate(new ChangePasswordRequest { CurrentPassword = "old", NewPassword = "12345678" }));
     }
 
     [Fact]
@@ -134,6 +150,20 @@ public class RequestValidationTests
     public void ChangeUserRoleRequest_RequiresRole()
     {
         Assert.Single(Validate(new ChangeUserRoleRequest { Role = "" }));
+    }
+
+    [Fact]
+    public void TextRequestsRejectNullBytesAndUnpairedSurrogates()
+    {
+        Assert.Single(Validate(new GenreWriteRequest { Name = "Fantasy\0" }));
+        Assert.Single(Validate(new BookWriteRequest
+        {
+            Title = "Book",
+            Description = "text\ud800",
+            PublishYear = 2024
+        }));
+        Assert.Single(Validate(new CreateCommentRequest { Text = "review\0" }));
+        Assert.Single(Validate(new UpdateProfileRequest { DisplayName = "Reader\0" }));
     }
 
     [Fact]

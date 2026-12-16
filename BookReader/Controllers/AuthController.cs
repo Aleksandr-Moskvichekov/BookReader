@@ -18,7 +18,7 @@ namespace BookReader.Controllers
         }
 
         /// <summary>Регистрирует пользователя и возвращает access- и refresh-токены.</summary>
-        /// <remarks>Роль нового пользователя — User. Email должен быть уникальным, пароль — не короче 6 символов.</remarks>
+        /// <remarks>Роль нового пользователя — User. Email должен быть уникальным, пароль — не короче 8 символов.</remarks>
         [HttpPost("register")]
         [Authorize(Policy = "Guest")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)

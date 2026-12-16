@@ -40,8 +40,8 @@ namespace BookReader.Services
                 return;
             }
 
-            if (!new EmailAddressAttribute().IsValid(email) || password.Length < 6)
-                throw new InvalidOperationException("Некорректные данные InitialAdmin: проверьте Email и пароль (минимум 6 символов)");
+            if (!new EmailAddressAttribute().IsValid(email) || password.Length < 8)
+                throw new InvalidOperationException("Некорректные данные InitialAdmin: проверьте Email и пароль (минимум 8 символов)");
 
             if (await db.Users.AnyAsync(user => user.Email == email, cancellationToken))
                 throw new InvalidOperationException("Пользователь с Email начального администратора уже существует, но не имеет роли Admin");

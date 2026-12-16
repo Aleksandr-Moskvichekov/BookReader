@@ -25,6 +25,9 @@ namespace BookReader.Services
             if (page < 1 || pageSize < 1 || pageSize > 100)
                 throw new AppException(400, "Параметры пагинации должны быть: page >= 1, pageSize от 1 до 100");
 
+            if (search?.Contains('\0') == true)
+                throw new AppException(400, "Поисковый запрос содержит недопустимые символы");
+
             var query = _db.Users.AsNoTracking().AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(search))

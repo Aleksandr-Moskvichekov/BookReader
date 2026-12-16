@@ -8,6 +8,7 @@ using BookReader.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using System.Security.Claims;
 
 namespace BookReader.Controllers;
@@ -69,6 +70,8 @@ public class UsersController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.DisplayName))
             return BadRequest("Отображаемое имя обязательно");
+        if (request.DisplayName.Contains('\0'))
+            return BadRequest("Отображаемое имя содержит недопустимые символы");
 
         var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
@@ -92,15 +95,28 @@ public class UsersController : ControllerBase
             return BadRequest("Текущий пароль указан неверно");
 
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
-        user.TokenVersion++;
-        var now = DateTime.UtcNow;
-        await _db.RefreshTokens
-            .Where(token => token.UserId == user.Id && token.RevokedAt == null)
-            .ExecuteUpdateAsync(update => update.SetProperty(token => token.RevokedAt, now), cancellationToken);
-        await _db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return NoContent();
+        try
+        {
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            user.TokenVersion++;
+            var now = DateTime.UtcNow;
+            await _db.RefreshTokens
+                .Where(token => token.UserId == user.Id && token.RevokedAt == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(token => token.RevokedAt, now), cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return NoContent();
+        }
+        catch (DbUpdateException exception)
+        {
+            _logger.LogError(exception, "Не удалось сохранить смену пароля пользователя {UserId}", user.Id);
+            return Problem(title: "Не удалось изменить пароль", statusCode: StatusCodes.Status500InternalServerError);
+        }
+        catch (NpgsqlException exception)
+        {
+            _logger.LogError(exception, "Ошибка PostgreSQL при смене пароля пользователя {UserId}", user.Id);
+            return Problem(title: "Не удалось изменить пароль", statusCode: StatusCodes.Status500InternalServerError);
+        }
     }
 
     /// <summary>Загружает или заменяет аватар текущего пользователя.</summary>

@@ -93,7 +93,7 @@ public class SeederTests
 
     [Theory]
     [InlineData("not-an-email", "password123")]
-    [InlineData("admin@example.com", "short")]
+    [InlineData("admin@example.com", "1234567")]
     public async Task InitialAdminSeeder_RejectsInvalidConfiguration(string email, string password)
     {
         await using var db = CreateDbContext();

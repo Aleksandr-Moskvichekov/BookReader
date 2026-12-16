@@ -26,6 +26,10 @@ namespace BookReader.Services
         public async Task<AuthResponse> RegisterAsync(RegisterRequest request)
         {
             var email = request.Email.Trim().ToLower();
+            var displayName = request.DisplayName.Trim();
+
+            // Удаление нулевых байтов и других недопустимых символов UTF-8
+            displayName = new string(displayName.Where(c => c != '\0').ToArray());
 
             if (await _db.Users.AnyAsync(u => u.Email == email))
                 throw new AppException(409, "Пользователь с таким email уже существует");
@@ -33,7 +37,7 @@ namespace BookReader.Services
             var user = new User
             {
                 Email = email,
-                DisplayName = request.DisplayName.Trim(),
+                DisplayName = displayName,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
                 Role = UserRole.User
             };

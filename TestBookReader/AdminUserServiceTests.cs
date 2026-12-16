@@ -22,6 +22,18 @@ public class AdminUserServiceTests
         Assert.Equal(400, exception.StatusCode);
     }
 
+    [Fact]
+    public async Task GetUsersAsync_WithNullCharacterInSearch_ThrowsBadRequest()
+    {
+        await using var db = CreateDbContext();
+        var service = new AdminUserService(db);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            service.GetUsersAsync("user\0name", null, null, 1, 10));
+
+        Assert.Equal(400, exception.StatusCode);
+    }
+
     [Theory]
     [InlineData("SuperAdmin")]
     [InlineData("99")]

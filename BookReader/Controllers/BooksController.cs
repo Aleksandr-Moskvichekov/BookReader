@@ -47,6 +47,20 @@ public class BooksController : ControllerBase
             || yearFrom.HasValue && yearTo.HasValue && yearFrom > yearTo)
             return BadRequest("Некорректные параметры фильтрации или пагинации");
 
+        if (q is not null)
+        {
+            for (var index = 0; index < q.Length; index++)
+            {
+                var character = q[index];
+                if (character == '\0'
+                    || char.IsLowSurrogate(character)
+                    || char.IsHighSurrogate(character) && (index + 1 >= q.Length || !char.IsLowSurrogate(q[index + 1])))
+                    return BadRequest("Поисковый запрос содержит недопустимые символы");
+                if (char.IsHighSurrogate(character))
+                    index++;
+            }
+        }
+
         pageSize = Math.Min(pageSize, 100);
         var offset = (long)(page - 1) * pageSize;
         if (offset > int.MaxValue)

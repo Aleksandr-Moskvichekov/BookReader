@@ -111,7 +111,10 @@ if (builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddDbContext<ApplicationDbContext>(options =>
         options.UseNpgsql(builder.Configuration.GetConnectionString("bookdb")));
 else
-    builder.AddNpgsqlDbContext<ApplicationDbContext>("bookdb");
+    builder.AddNpgsqlDbContext<ApplicationDbContext>("bookdb", configureDbContextOptions: options =>
+    {
+        options.UseNpgsql(npgsqlOptions => npgsqlOptions.CommandTimeout(300));
+    });
 
 if (!builder.Environment.IsEnvironment("Testing"))
 {
@@ -159,22 +162,37 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwagger();
     app.UseSwaggerUI();
-
-
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await db.Database.MigrateAsync();
 }
 
+// Apply migrations for all non-Testing environments
 if (!app.Environment.IsEnvironment("Testing"))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.MigrateAsync();
     await InitialGenreSeeder.SeedAsync(db, app.Logger);
     await InitialAdminSeeder.SeedAsync(db, app.Configuration, app.Logger);
 }
 
 app.UseRouting();
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (ArgumentException exception)
+        when (context.Request.HasFormContentType
+              && exception.Message.Contains("invalid JQuery syntax", StringComparison.Ordinal))
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            title = "Некорректный multipart-запрос",
+            status = StatusCodes.Status400BadRequest
+        });
+    }
+});
 app.UseRateLimiter();
 app.UseCors("Frontend");
 app.UseHttpsRedirection();
