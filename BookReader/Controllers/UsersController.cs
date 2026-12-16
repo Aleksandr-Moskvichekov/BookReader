@@ -94,7 +94,6 @@ public class UsersController : ControllerBase
         if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
             return BadRequest("Текущий пароль указан неверно");
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
@@ -104,7 +103,6 @@ public class UsersController : ControllerBase
                 .Where(token => token.UserId == user.Id && token.RevokedAt == null)
                 .ExecuteUpdateAsync(update => update.SetProperty(token => token.RevokedAt, now), cancellationToken);
             await _db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
             return NoContent();
         }
         catch (DbUpdateException exception)
